@@ -2,7 +2,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from backtester import compute_decade_breakdown, fetch_history, run_backtest, run_grid_search
+from backtester import compute_decade_breakdown, fetch_history, run_backtest, run_grid_search, run_rotation_backtest
 from config import STRATEGIES
 
 st.set_page_config(page_title="Triple Lock Backtester", layout="wide")
@@ -149,7 +149,9 @@ st.caption(
 )
 
 # --- TABS ---
-tab1, tab2 = st.tabs(["📊 Einzel-Backtest & Dekaden", "🔍 Parameter-Optimierer & Heatmap"])
+tab1, tab2, tab3 = st.tabs(
+    ["📊 Einzel-Backtest & Dekaden", "🔍 Parameter-Optimierer & Heatmap", "🔄 Gold-Rotation"]
+)
 
 with tab1:
     st.subheader("Performance-Vergleich")
@@ -295,3 +297,84 @@ with tab2:
             )
         else:
             st.warning("Keine gültigen Ergebnisse — prüfe das Startjahr oder die Parameter.")
+
+
+with tab3:
+    st.subheader(f"🔄 Krisen-Rotation: {tk} ({cfg['long_asset']}) → Gold (3GOL / GLD)")
+    st.markdown(
+        "Testet, was passiert, wenn dein Kapital bei einem **CASH/SELL-Signal** des Haupt-Assets "
+        "in **Gold** rotiert — einmal **blind** und einmal **smart** (nur wenn Gold selbst auf LONG steht). "
+        "Ein direkter Tausch zwischen 3x-Aktien und Gold wird realistisch mit **2× Trade-Fee** berechnet."
+    )
+
+    if tk == "GLD":
+        st.info("Wähle links in der Sidebar ein Aktien-Asset (z. B. QQQ, SPY oder SOXX), um die Rotation in Gold zu testen.")
+    else:
+        gold_cfg = next((s for s in STRATEGIES if s["ticker"] == "GLD"), None)
+        if gold_cfg is None:
+            st.error("Keine GLD-Strategie in config.py gefunden.")
+        else:
+            gold_ticker = gold_cfg["backtest_ticker"] if use_proxy else "GLD"
+            with st.spinner(f"Berechne Gold-Rotation mit {gold_ticker}..."):
+                gold_price = load_cached_series(gold_ticker)
+                gold_vol = load_cached_series("^VIX") if gold_cfg.get("vol_ticker") else None
+
+                gold_params = {
+                    "start_date": f"{start_year}-01-01",
+                    "div_yield": 0.0,
+                    "use_sma": True,
+                    "use_ema": gold_cfg.get("use_ema", False),
+                    "use_vol": gold_cfg.get("vol_ticker") is not None,
+                    "use_rvol": gold_cfg.get("realized_vol_window") is not None,
+                    "sma_period": gold_cfg["sma_period"],
+                    "exit_sma_period": gold_cfg.get("exit_sma_period", gold_cfg["sma_period"]),
+                    "sma_entry_mult": gold_cfg["sma_entry_mult"],
+                    "sma_exit_mult": gold_cfg["sma_exit_mult"],
+                    "ema_fast": gold_cfg["ema_fast"],
+                    "ema_slow": gold_cfg["ema_slow"],
+                    "ema_entry_mult": gold_cfg["ema_entry_mult"],
+                    "ema_exit_mult": gold_cfg["ema_exit_mult"],
+                    "vol_entry_max": gold_cfg.get("vol_entry_max", 32.0),
+                    "vol_exit_min": gold_cfg.get("vol_exit_min", 35.0),
+                    "realized_vol_window": gold_cfg.get("realized_vol_window", 20),
+                    "rvol_entry_max": gold_cfg.get("realized_vol_entry_max", 20.0),
+                    "rvol_exit_min": gold_cfg.get("realized_vol_exit_min", 30.0),
+                    "leverage": leverage,
+                    "fee_per_trade": fee_pct / 100.0,
+                    "ter_3x": ter_3x_pct / 100.0,
+                    "borrow_spread": borrow_spread_pct / 100.0,
+                    "cash_ter": 0.0010,
+                }
+                df_gold, _, _ = run_backtest(gold_price, rf_series, gold_vol, gold_params)
+                rot_df, rot_metrics = run_rotation_backtest(df, df_gold, fee_per_trade=fee_pct / 100.0)
+
+            st.caption(
+                f"Gemeinsamer Zeitraum: **{rot_df.index[0].strftime('%Y-%m-%d')}** bis "
+                f"**{rot_df.index[-1].strftime('%Y-%m-%d')}** ({len(rot_df):,} Handelstage) | "
+                f"Gold-Daten: **{gold_ticker}**"
+            )
+
+            st.dataframe(pd.DataFrame(rot_metrics).T, use_container_width=True)
+
+            rot_log = st.checkbox("Logarithmische Skala (Rotation)", value=True)
+            fig_rot = go.Figure()
+            fig_rot.add_trace(go.Scatter(x=rot_df.index, y=rot_df["eq_base"], name="1. Baseline (Cash)", line=dict(color="#636EFA", width=2)))
+            fig_rot.add_trace(go.Scatter(x=rot_df.index, y=rot_df["eq_blind"], name="2. Blind (immer 3x Gold)", line=dict(color="#EF553B", width=1.5, dash="dot")))
+            fig_rot.add_trace(go.Scatter(x=rot_df.index, y=rot_df["eq_smart3"], name="3. Smart 3x Gold", line=dict(color="#00CC96", width=2.5)))
+            fig_rot.add_trace(go.Scatter(x=rot_df.index, y=rot_df["eq_smart1"], name="4. Smart 1x Gold", line=dict(color="#FFA15A", width=2)))
+            fig_rot.update_layout(
+                yaxis_type="log" if rot_log else "linear",
+                hovermode="x unified",
+                margin=dict(l=0, r=0, t=10, b=0),
+                height=450,
+            )
+            st.plotly_chart(fig_rot, use_container_width=True)
+
+            # Zeitverteilung der Smart-Rotation
+            pct_main = (rot_df["state_smart"] == 1).mean() * 100
+            pct_gold = (rot_df["state_smart"] == 2).mean() * 100
+            pct_cash = (rot_df["state_smart"] == 0).mean() * 100
+            st.caption(
+                f"Zeitverteilung Smart-Rotation: **{pct_main:.1f} %** in {cfg['long_asset']} | "
+                f"**{pct_gold:.1f} %** in Gold | **{pct_cash:.1f} %** in Cash (XEON)"
+            )
