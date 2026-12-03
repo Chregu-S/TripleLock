@@ -328,3 +328,77 @@ def run_grid_search(
         results.append(row)
 
     return pd.DataFrame(results)
+
+def run_rotation_backtest(
+    df_main: pd.DataFrame,
+    df_gold: pd.DataFrame,
+    fee_per_trade: float = 0.0015,
+) -> tuple[pd.DataFrame, dict]:
+    """
+    Vergleicht 4 Varianten auf demselben Zeitraum:
+    1. Baseline (Haupt-Asset 3x -> Cash)
+    2. Blinde Rotation (Haupt-Asset 3x -> immer 3x Gold)
+    3. Smart Rotation 3x (Haupt-Asset 3x -> 3x Gold nur wenn Gold LONG, sonst Cash)
+    4. Smart Rotation 1x (Haupt-Asset 3x -> 1x Gold nur wenn Gold LONG, sonst Cash)
+    """
+    common_idx = df_main.index.intersection(df_gold.index)
+    m = df_main.loc[common_idx]
+    g = df_gold.loc[common_idx]
+
+    pos_m = m["position"].to_numpy()
+    pos_g = g["position"].to_numpy()
+    ret_m3 = m["ret_3x"].to_numpy()
+    ret_g3 = g["ret_3x"].to_numpy()
+    ret_g1 = g["ret_1x"].to_numpy()
+    ret_c = m["ret_cash"].to_numpy()
+
+    def _simulate(states: np.ndarray, raw_returns: np.ndarray) -> tuple[pd.Series, pd.Series, pd.Series]:
+        prev = np.roll(states, 1)
+        prev[0] = states[0]
+        # Wechsel zwischen Cash (0) und Asset (1/2) = 1x Fee; direkter Asset-Tausch (1 <-> 2) = 2x Fee
+        changed = states != prev
+        both_invested = (states > 0) & (prev > 0)
+        fee_mult = np.where(changed & both_invested, 2.0, np.where(changed, 1.0, 0.0))
+
+        net_ret = (1.0 + raw_returns) * (1.0 - fee_mult * fee_per_trade) - 1.0
+        ret_s = pd.Series(net_ret, index=common_idx)
+        eq_s = (1.0 + ret_s).cumprod()
+        inv_s = pd.Series((states > 0).astype(int), index=common_idx)
+        return ret_s, eq_s, inv_s
+
+    # 1. Baseline: 1 = Main 3x, 0 = Cash
+    st_base = pos_m
+    r_base, eq_base, inv_base = _simulate(st_base, np.where(st_base == 1, ret_m3, ret_c))
+
+    # 2. Blinde Rotation: 1 = Main 3x, 2 = immer 3x Gold
+    st_blind = np.where(pos_m == 1, 1, 2)
+    r_blind, eq_blind, inv_blind = _simulate(st_blind, np.where(st_blind == 1, ret_m3, ret_g3))
+
+    # 3. Smart Rotation 3x: 1 = Main 3x, 2 = 3x Gold (wenn Gold LONG), 0 = Cash
+    st_smart3 = np.where(pos_m == 1, 1, np.where(pos_g == 1, 2, 0))
+    raw_smart3 = np.where(st_smart3 == 1, ret_m3, np.where(st_smart3 == 2, ret_g3, ret_c))
+    r_smart3, eq_smart3, inv_smart3 = _simulate(st_smart3, raw_smart3)
+
+    # 4. Smart Rotation 1x: 1 = Main 3x, 2 = 1x Gold (wenn Gold LONG), 0 = Cash
+    raw_smart1 = np.where(st_smart3 == 1, ret_m3, np.where(st_smart3 == 2, ret_g1, ret_c))
+    r_smart1, eq_smart1, inv_smart1 = _simulate(st_smart3, raw_smart1)
+
+    rot_df = pd.DataFrame(
+        {
+            "eq_base": eq_base,
+            "eq_blind": eq_blind,
+            "eq_smart3": eq_smart3,
+            "eq_smart1": eq_smart1,
+            "state_smart": st_smart3,
+        },
+        index=common_idx,
+    )
+
+    rf = m["rf_annual"]
+    rot_metrics = {
+        "1. Baseline (Main -> Cash)": compute_metrics(r_base, eq_base, rf, inv_base),
+        "2. Blind (Main -> immer 3x Gold)": compute_metrics(r_blind, eq_blind, rf, inv_blind),
+        "3. Smart 3x (Main -> 3x Gold / Cash)": compute_metrics(r_smart3, eq_smart3, rf, inv_smart3),
+        "4. Smart 1x (Main -> 1x Gold / Cash)": compute_metrics(r_smart1, eq_smart1, rf, inv_smart1),
+    }
+    return rot_df, rot_metrics
