@@ -1,60 +1,60 @@
 {
   "QQQ": {
     "position": "CASH",
-    "last_check": "2026-12-04T11:10:14Z",
+    "last_check": "2026-12-05T03:44:01Z",
     "indicators": {
-      "data_date": "2026-12-03",
-      "price": 672.16,
-      "sma175": 696.18,
-      "sma_entry_lvl": 710.1,
-      "sma_exit_lvl": 689.22,
-      "sma_dist_pct": -3.4,
-      "vol20d_pct": 48.1
+      "data_date": "2026-12-04",
+      "price": 654.41,
+      "sma175": 696.65,
+      "sma_entry_lvl": 710.58,
+      "sma_exit_lvl": 689.68,
+      "sma_dist_pct": -6.1,
+      "vol20d_pct": 43.0
     }
   },
   "SPY": {
     "position": "CASH",
-    "last_check": "2026-12-04T11:10:14Z",
+    "last_check": "2026-12-05T03:44:01Z",
     "indicators": {
-      "data_date": "2026-12-03",
-      "price": 739.18,
-      "sma200": 732.18,
-      "sma_entry_lvl": 746.82,
-      "sma_exit_lvl": 724.85,
-      "sma_dist_pct": 1.0,
-      "ema50": 747.18,
-      "ema100": 748.0,
-      "ema_entry_lvl": 749.49,
-      "ema_exit_lvl": 744.26,
-      "vol20d_pct": 31.5
+      "data_date": "2026-12-04",
+      "price": 728.08,
+      "sma200": 732.42,
+      "sma_entry_lvl": 747.07,
+      "sma_exit_lvl": 725.1,
+      "sma_dist_pct": -0.6,
+      "ema50": 746.43,
+      "ema100": 747.6,
+      "ema_entry_lvl": 749.1,
+      "ema_exit_lvl": 743.86,
+      "vol20d_pct": 27.8
     }
   },
   "GLD": {
     "position": "CASH",
-    "last_check": "2026-12-04T11:10:14Z",
+    "last_check": "2026-12-05T03:44:01Z",
     "indicators": {
-      "data_date": "2026-12-03",
-      "price": 342.82,
-      "sma175": 392.47,
-      "sma_entry_lvl": 400.32,
-      "sma_exit_lvl": 388.55,
-      "sma_dist_pct": -12.7,
-      "vix": 20.56,
-      "vol20d_pct": 31.1
+      "data_date": "2026-12-04",
+      "price": 346.91,
+      "sma175": 392.17,
+      "sma_entry_lvl": 400.01,
+      "sma_exit_lvl": 388.24,
+      "sma_dist_pct": -11.5,
+      "vix": 21.67,
+      "vol20d_pct": 31.4
     }
   },
   "SOXX": {
     "position": "CASH",
-    "last_check": "2026-12-04T11:10:14Z",
+    "last_check": "2026-12-05T03:44:01Z",
     "indicators": {
-      "data_date": "2026-12-03",
-      "price": 147.3,
-      "sma200": 161.66,
-      "sma_entry_lvl": 164.89,
-      "sma_exit_lvl": 160.04,
-      "sma_dist_pct": -8.9,
-      "vix": 20.56,
-      "vol20d_pct": 99.7
+      "data_date": "2026-12-04",
+      "price": 137.6,
+      "sma200": 161.75,
+      "sma_entry_lvl": 164.99,
+      "sma_exit_lvl": 160.14,
+      "sma_dist_pct": -14.9,
+      "vix": 21.67,
+      "vol20d_pct": 92.4
     }
   }
 }
